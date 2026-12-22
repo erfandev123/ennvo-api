@@ -1,4 +1,4 @@
-// Pinora v3 frontend — zero dependencies, talks to the local/Vercel /api endpoints.
+// Ennvo Lab frontend — zero dependencies, talks to the local/Vercel /api endpoints.
 (() => {
   "use strict";
 
@@ -44,6 +44,23 @@
   const vRelated = $("vRelated");
   const vRelCount = $("vRelCount");
   const toastEl = $("toast");
+  const apiBtn = $("apiBtn");
+  const apiModal = $("apiModal");
+  const apiBackdrop = $("apiBackdrop");
+  const apiPanel = $("apiPanel");
+  const apiClose = $("apiClose");
+  const apiList = $("apiList");
+  const apiForm = $("apiForm");
+  const apiUrlInput = $("apiUrlInput");
+  const apiRunBtn = $("apiRunBtn");
+  const apiStats = $("apiStats");
+  const apiCopyUrl = $("apiCopyUrl");
+  const apiCopyCurl = $("apiCopyCurl");
+  const apiOutput = $("apiOutput");
+  const toTopBtn = $("toTop");
+  const footerHome = $("footerHome");
+  const footerVideos = $("footerVideos");
+  const footerApi = $("footerApi");
 
   const STORE = { viewed: "pinora:v3:viewed", saved: "pinora:v3:saved", recents: "pinora:v3:recents" };
   const LIMIT = { viewed: 60, viewedShow: 18, saved: 500, recents: 8 };
@@ -222,6 +239,7 @@
   // ------------------------------------------------------------------ curated chips + keywords
   const CHIPS = [
     { id: "home", label: "For you", mode: "home", icon: "grid" },
+    { id: "photo", label: "Photos", mode: "search", q: "aesthetic photography", media: "photo" },
     { id: "video", label: "Videos", mode: "search", q: "aesthetic video", media: "video", video: true },
     { id: "saved", label: "Saved", mode: "saved" },
     { id: "aesthetic", label: "Aesthetic", mode: "search", q: "aesthetic" },
@@ -610,7 +628,7 @@
     const p = new URLSearchParams();
     if (state.mode === "search") {
       p.set("q", state.q);
-      if (state.media === "video") p.set("media", "video");
+      if (state.media === "video" || state.media === "photo") p.set("media", state.media);
     } else if (state.mode === "board") {
       p.set("board", state.boardRef);
     }
@@ -637,11 +655,12 @@
       title = chip ? chip.label : `“${state.q}”`;
       const n = state.items.length;
       if (state.media === "video") sub = `Videos${n ? ` · ${n}${state.done ? "" : "+"}` : ""}`;
+      else if (state.media === "photo") sub = `Photos${n ? ` · ${n}${state.done ? "" : "+"}` : ""}`;
       else if (n || state.done) sub = `${n}${state.done ? "" : "+"} idea${n === 1 && state.done ? "" : "s"}`;
     }
     feedTitle.textContent = title;
     feedSub.textContent = sub;
-    document.title = `${title.replace(/[“”]/g, "")} · Pinora`;
+    document.title = `${title.replace(/[“”]/g, "")} · Ennvo Lab`;
   }
 
   function runSearch(q, media = "") {
@@ -653,7 +672,7 @@
   function setMode(next, { skipUrl = false } = {}) {
     state.mode = next.mode;
     state.q = String(next.q || "").trim().slice(0, 120);
-    state.media = next.mode === "search" && next.media === "video" ? "video" : "";
+    state.media = next.mode === "search" && (next.media === "video" || next.media === "photo") ? next.media : "";
     state.boardRef = next.mode === "board" ? String(next.boardRef || "") : "";
     closeSuggest();
     syncSearchInputFromState();
@@ -855,6 +874,15 @@
         return;
       }
       media.classList.add("ready");
+      if (!media.querySelector(".card-fallback")) {
+        const fb = document.createElement("div");
+        fb.className = "card-fallback";
+        const label = document.createElement("span");
+        label.textContent = (pin.title || "Media unavailable").slice(0, 48);
+        fb.append(icon("image"), label);
+        media.appendChild(fb);
+      }
+      img.style.display = "none";
     });
     img.src = bestCardSrc(pin);
     media.append(sk, img);
@@ -941,7 +969,7 @@
     }
     if (state.mode === "search") {
       const p = new URLSearchParams({ q: state.q, limit: "24" });
-      if (state.media === "video") p.set("media", "video");
+      if (state.media === "video" || state.media === "photo") p.set("media", state.media);
       if (cursor) p.set("cursor", String(cursor));
       return api(`/api/search?${p.toString()}`);
     }
@@ -1972,6 +2000,13 @@
 
     // keyboard
     document.addEventListener("keydown", (e) => {
+      if (apiModalOpen) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          closeApiModal();
+        }
+        return;
+      }
       if (!viewerOpen) {
         if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && document.activeElement !== searchInput) {
           const t = e.target;
@@ -2003,13 +2038,151 @@
     window.addEventListener("resize", relayout);
     window.addEventListener("orientationchange", relayout);
 
-    // infinite scroll
+    // infinite scroll (generous margin for zero-pause scrolling)
     const io = new IntersectionObserver((entries) => {
       for (const en of entries) {
         if (en.isIntersecting) { loadMore(); break; }
       }
-    }, { rootMargin: "600px 0px" });
+    }, { rootMargin: "900px 0px" });
     io.observe(sentinel);
+
+    // back-to-top button (rAF throttled)
+    if (toTopBtn) {
+      let ticking = false;
+      window.addEventListener("scroll", () => {
+        if (ticking) return;
+        ticking = true;
+        requestAnimationFrame(() => {
+          toTopBtn.classList.toggle("show", window.scrollY > 520);
+          ticking = false;
+        });
+      }, { passive: true });
+      toTopBtn.addEventListener("click", () => {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    }
+
+    // footer shortcuts
+    if (footerHome) footerHome.addEventListener("click", () => { setMode({ mode: "home" }); window.scrollTo({ top: 0, behavior: "smooth" }); });
+    if (footerVideos) footerVideos.addEventListener("click", () => { runSearch("aesthetic video", "video"); window.scrollTo({ top: 0, behavior: "smooth" }); });
+    if (footerApi) footerApi.addEventListener("click", openApiModal);
+
+    // API Explorer controls
+    if (apiBtn) apiBtn.addEventListener("click", openApiModal);
+    if (apiClose) apiClose.addEventListener("click", closeApiModal);
+    if (apiBackdrop) apiBackdrop.addEventListener("click", closeApiModal);
+    if (apiForm) apiForm.addEventListener("submit", (e) => { e.preventDefault(); runApiExplorer(); });
+    if (apiCopyUrl) apiCopyUrl.addEventListener("click", () => copyText(fullApiUrl(), "URL copied"));
+    if (apiCopyCurl) apiCopyCurl.addEventListener("click", () => copyText(`curl -s "${fullApiUrl()}"`, "cURL copied"));
+  }
+
+  // ------------------------------------------------------------------ API Explorer
+  const API_ENDPOINTS = [
+    { path: "/api/home?limit=6&cursor=0", desc: "Curated interleaved home feed" },
+    { path: "/api/search?q=minimal%20interior&limit=6&media=all", desc: "Search all, photo, or video" },
+    { path: "/api/search?q=aesthetic%20video&limit=4&media=video", desc: "Video-only search with HLS URLs" },
+    { path: "/api/search?q=nature%20photography&limit=6&media=photo", desc: "Photo-only search" },
+    { path: "/api/suggest?q=aesth&limit=8", desc: "Ranked suggestions with thumbnails" },
+    { path: "/api/trending", desc: "Trending queries & daily topics" },
+    { path: "/api/related?q=coffee%20aesthetic&limit=6", desc: "Related ideas lookup" },
+    { path: "/api/board?url=nasa/humans-in-space&limit=6", desc: "Board feed by user/slug or URL" },
+    { path: "/api/health", desc: "Service health & cache count" },
+    { path: "/api", desc: "JSON endpoint manifest" },
+  ];
+
+  let apiModalOpen = false;
+  let apiBuilt = false;
+
+  function fullApiUrl() {
+    const raw = (apiUrlInput ? apiUrlInput.value : "").trim() || "/api/health";
+    const path = raw.startsWith("/") ? raw : `/${raw}`;
+    return `${location.origin}${path}`;
+  }
+
+  async function copyText(text, okMsg) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(okMsg);
+    } catch {
+      toast("Couldn't copy");
+    }
+  }
+
+  function buildApiList() {
+    if (apiBuilt || !apiList) return;
+    apiBuilt = true;
+    const frag = document.createDocumentFragment();
+    API_ENDPOINTS.forEach((ep, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "api-ep" + (idx === 0 ? " active" : "");
+      const code = document.createElement("code");
+      code.textContent = ep.path.split("?")[0];
+      const desc = document.createElement("span");
+      desc.textContent = ep.desc;
+      btn.append(code, desc);
+      btn.addEventListener("click", () => {
+        apiList.querySelectorAll(".api-ep").forEach((el) => el.classList.remove("active"));
+        btn.classList.add("active");
+        if (apiUrlInput) apiUrlInput.value = ep.path;
+        runApiExplorer();
+      });
+      frag.appendChild(btn);
+    });
+    apiList.appendChild(frag);
+    if (apiUrlInput) apiUrlInput.value = API_ENDPOINTS[0].path;
+  }
+
+  async function runApiExplorer() {
+    if (!apiUrlInput || !apiOutput || !apiStats || !apiRunBtn) return;
+    const raw = apiUrlInput.value.trim();
+    if (!raw.startsWith("/api")) {
+      apiStats.textContent = "Path must start with /api";
+      return;
+    }
+    apiRunBtn.disabled = true;
+    apiRunBtn.textContent = "Running…";
+    apiStats.textContent = "Requesting…";
+    const t0 = performance.now();
+    try {
+      const res = await fetch(raw, { headers: { Accept: "application/json" } });
+      const elapsed = Math.round(performance.now() - t0);
+      const cache = res.headers.get("X-Cache") || "";
+      const serverMs = res.headers.get("X-Response-Time") || "";
+      const text = await res.text();
+      let formatted = text;
+      try {
+        formatted = JSON.stringify(JSON.parse(text), null, 2);
+      } catch { /* plain text */ }
+      if (formatted.length > 24000) formatted = `${formatted.slice(0, 24000)}\n… (truncated)`;
+      apiOutput.textContent = formatted;
+      const parts = [`HTTP ${res.status}`, `${elapsed}ms`];
+      if (serverMs) parts.push(`server ${serverMs}`);
+      if (cache) parts.push(`cache ${cache}`);
+      apiStats.textContent = parts.join(" · ");
+    } catch (err) {
+      apiOutput.textContent = String(err && err.message ? err.message : "Request failed");
+      apiStats.textContent = "Request failed";
+    } finally {
+      apiRunBtn.disabled = false;
+      apiRunBtn.textContent = "Run";
+    }
+  }
+
+  function openApiModal() {
+    if (!apiModal) return;
+    buildApiList();
+    apiModalOpen = true;
+    apiModal.classList.remove("hidden");
+    html.classList.add("locked");
+    if (apiPanel) apiPanel.focus();
+  }
+
+  function closeApiModal() {
+    if (!apiModal || !apiModalOpen) return;
+    apiModalOpen = false;
+    apiModal.classList.add("hidden");
+    if (!viewerOpen) html.classList.remove("locked");
   }
 
   // ------------------------------------------------------------------ boot
@@ -2023,7 +2196,9 @@
     const p = new URLSearchParams(location.search);
     const q = (p.get("q") || "").trim().slice(0, 120);
     const board = (p.get("board") || "").trim();
-    if (q) return { mode: "search", q, media: p.get("media") === "video" ? "video" : "" };
+    const rawMedia = (p.get("media") || "").toLowerCase();
+    const media = rawMedia === "video" || rawMedia === "photo" ? rawMedia : "";
+    if (q) return { mode: "search", q, media };
     if (board) return { mode: "board", boardRef: normalizeBoardRef(board) };
     return { mode: "home" };
   }

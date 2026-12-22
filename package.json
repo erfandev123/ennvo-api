@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node server.mjs",
     "dev": "node server.mjs",
-    "build": "node --check server.mjs && node --check lib/core.mjs && node --check app.js",
+    "build": "node --check server.mjs && node --check lib/core.mjs && node --check app.js && node -e \"import('node:fs').then(f=>{f.rmSync('dist',{recursive:true,force:true});f.mkdirSync('dist',{recursive:true});for(const n of ['index.html','app.js','hls.min.js'])f.copyFileSync(n,'dist/'+n);})\"",
     "lint": "node --check server.mjs && node --check lib/core.mjs && node --check app.js && node --check api/index.js && node --check \"api/[...path].js\""
   }
 }

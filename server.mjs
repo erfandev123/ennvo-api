@@ -75,9 +75,10 @@ if (!process.env.VERCEL) {
   });
 
   server.listen(PORT, HOST, () => {
-    console.log(`Pinora running: http://${HOST}:${PORT}`);
+    console.log(`Ennvo Lab running: http://${HOST}:${PORT}`);
     console.log(`  Home feed : http://localhost:${PORT}/api/home?limit=28`);
-    console.log(`  Search    : http://localhost:${PORT}/api/search?q=cats&limit=24`);
+    console.log(`  Search    : http://localhost:${PORT}/api/search?q=cats&limit=24&media=all`);
+    console.log(`  Trending  : http://localhost:${PORT}/api/trending`);
     console.log(`  Suggest   : http://localhost:${PORT}/api/suggest?q=aesth`);
     console.log(`  ffmpeg    : ${HAS_FFMPEG ? "found (video downloads include audio)" : "not found (video downloads are silent)"}`);
   });
