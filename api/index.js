@@ -1,4 +1,7 @@
-import handler, { config } from "./[...path].js";
+import { handleApi } from "../lib/core.mjs";
 
-export { config };
-export default handler;
+export const config = { maxDuration: 60 };
+
+export default async function handler(req, res) {
+  return handleApi(req, res);
+}

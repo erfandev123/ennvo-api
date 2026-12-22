@@ -7,7 +7,8 @@ export default async function handler(req, res) {
   const raw = req.url || "/";
   if (raw !== "/api" && !raw.startsWith("/api/") && !raw.startsWith("/api?")) {
     // Some runtimes hand the function a stripped path; rebuild it from the catch-all param.
-    const rawPath = safeDecode(req.query && req.query.path);
+    const q = req.query || {};
+    const rawPath = safeDecode(q.path ?? q["...path"]);
     const qs = raw.includes("?") ? raw.slice(raw.indexOf("?")) : "";
     req.url = `/api/${rawPath}${qs}`;
   }
