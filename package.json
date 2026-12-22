@@ -1,0 +1,14 @@
+{
+  "name": "pinora-api",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Pinora — fast Pinterest photo & video API + UI. Zero dependencies, local + Vercel ready.",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node server.mjs"
+  }
+}
