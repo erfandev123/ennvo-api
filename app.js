@@ -61,9 +61,34 @@
   const footerHome = $("footerHome");
   const footerVideos = $("footerVideos");
   const footerApi = $("footerApi");
+  const vTags = $("vTags");
+  const tasteBtn = $("tasteBtn");
+  const tasteBtnLabel = $("tasteBtnLabel");
+  const tasteModal = $("tasteModal");
+  const tasteBackdrop = $("tasteBackdrop");
+  const tastePanel = $("tastePanel");
+  const tasteClose = $("tasteClose");
+  const tasteCountry = $("tasteCountry");
+  const tasteDetected = $("tasteDetected");
+  const tasteSignals = $("tasteSignals");
+  const tasteDevice = $("tasteDevice");
+  const tasteMediaBias = $("tasteMediaBias");
+  const tasteBarPhoto = $("tasteBarPhoto");
+  const tasteBarVideo = $("tasteBarVideo");
+  const tastePhotoPct = $("tastePhotoPct");
+  const tasteVideoPct = $("tasteVideoPct");
+  const tasteTopics = $("tasteTopics");
+  const tasteSeenCount = $("tasteSeenCount");
+  const tasteReset = $("tasteReset");
 
-  const STORE = { viewed: "pinora:v3:viewed", saved: "pinora:v3:saved", recents: "pinora:v3:recents" };
-  const LIMIT = { viewed: 60, viewedShow: 18, saved: 500, recents: 8 };
+  const STORE = {
+    viewed: "pinora:v3:viewed",
+    saved: "pinora:v3:saved",
+    recents: "pinora:v3:recents",
+    device: "ennvo:v1:device",
+    taste: "ennvo:v1:taste",
+  };
+  const LIMIT = { viewed: 60, viewedShow: 18, saved: 500, recents: 8, seen: 300, topics: 80 };
 
   // ------------------------------------------------------------------ icons
   const SVG_NS = "http://www.w3.org/2000/svg";
@@ -187,11 +212,28 @@
 
     const vin = raw.video && typeof raw.video === "object" ? raw.video : null;
     const hls = vin && typeof vin.hls === "string" && isPinimg(vin.hls) && /\.m3u8(\?|$)/i.test(vin.hls) ? vin.hls : null;
-    const isVideo = Boolean(hls);
-    const video = isVideo ? { hls, width: num(vin.width), height: num(vin.height), durationMs: num(vin.durationMs) } : null;
+    const mp4 = vin && typeof vin.mp4 === "string" && isPinimg(vin.mp4) && /\.mp4(\?|$)/i.test(vin.mp4) ? vin.mp4 : null;
+    const vUrl = hls || mp4 || null;
+    const isVideo = Boolean(vUrl);
+    const video = isVideo ? {
+      hls,
+      mp4,
+      url: vUrl,
+      type: hls ? "hls" : "mp4",
+      width: num(vin.width),
+      height: num(vin.height),
+      durationMs: num(vin.durationMs),
+    } : null;
 
     const title = str(raw.title, 300);
     const description = str(raw.description, 1200);
+    const altText = str(raw.altText, 240);
+    const visualTags = Array.isArray(raw.visualTags)
+      ? raw.visualTags.map((t) => str(t, 60)).filter(Boolean).slice(0, 10)
+      : [];
+    const reactionsRaw = Number(raw.reactions);
+    const reactions = Number.isFinite(reactionsRaw) && reactionsRaw > 0 ? Math.round(reactionsRaw) : 0;
+
     const pinUrl = typeof raw.pinUrl === "string" && /^https:\/\/www\.pinterest\.com\/pin\/[A-Za-z0-9_-]+\/?$/.test(raw.pinUrl)
       ? raw.pinUrl
       : `https://www.pinterest.com/pin/${encodeURIComponent(id)}/`;
@@ -207,8 +249,12 @@
         if (u.protocol === "https:" && (u.hostname === "pinterest.com" || u.hostname.endsWith(".pinterest.com"))) boardUrl = u.href.slice(0, 600);
       } catch { /* ignore */ }
     }
-    const board = raw.board && typeof raw.board.name === "string" && raw.board.name.trim()
-      ? { name: raw.board.name.trim().slice(0, 80), url: boardUrl }
+    const boardId = raw.board && typeof raw.board.id === "string" && /^\d{5,25}$/.test(raw.board.id.trim())
+      ? raw.board.id.trim()
+      : null;
+    const boardName = raw.board && typeof raw.board.name === "string" ? raw.board.name.trim().slice(0, 80) : "";
+    const board = (boardName || boardId || boardUrl)
+      ? { id: boardId, name: boardName, url: boardUrl }
       : null;
     const pinner = raw.pinner && (raw.pinner.name || raw.pinner.username)
       ? { name: str(raw.pinner.name, 80), username: str(raw.pinner.username, 60) }
@@ -218,6 +264,9 @@
       id,
       title,
       description,
+      altText,
+      visualTags,
+      reactions,
       image,
       medium,
       small,
@@ -236,36 +285,44 @@
     };
   }
 
+  function hasPlayableVideo(pin) {
+    return Boolean(pin && pin.isVideo && pin.video && (pin.video.hls || pin.video.mp4));
+  }
+  function videoPrimaryUrl(pin) {
+    if (!hasPlayableVideo(pin)) return "";
+    return pin.video.mp4 || pin.video.hls || "";
+  }
+
   // ------------------------------------------------------------------ curated chips + keywords
   const CHIPS = [
     { id: "home", label: "For you", mode: "home", icon: "grid" },
-    { id: "photo", label: "Photos", mode: "search", q: "aesthetic photography", media: "photo" },
-    { id: "video", label: "Videos", mode: "search", q: "aesthetic video", media: "video", video: true },
+    { id: "photo", label: "Photos", mode: "search", q: "cinematic portrait photography", media: "photo" },
+    { id: "video", label: "Videos", mode: "search", q: "cinematic video edit", media: "video", video: true },
     { id: "saved", label: "Saved", mode: "saved" },
-    { id: "aesthetic", label: "Aesthetic", mode: "search", q: "aesthetic" },
-    { id: "nature", label: "Nature", mode: "search", q: "nature photography" },
-    { id: "decor", label: "Home Decor", mode: "search", q: "home decor ideas" },
-    { id: "travel", label: "Travel", mode: "search", q: "travel photography" },
-    { id: "fashion", label: "Fashion", mode: "search", q: "fashion outfit inspo" },
-    { id: "food", label: "Food", mode: "search", q: "food aesthetic" },
-    { id: "art", label: "Art", mode: "search", q: "digital art illustration" },
-    { id: "space", label: "Space", mode: "search", q: "space photography" },
-    { id: "cars", label: "Cars", mode: "search", q: "cars aesthetic" },
-    { id: "anime", label: "Anime", mode: "search", q: "anime art" },
-    { id: "fitness", label: "Fitness", mode: "search", q: "fitness motivation" },
-    { id: "minimal", label: "Minimal", mode: "search", q: "minimalist design" },
-    { id: "coffee", label: "Coffee", mode: "search", q: "coffee aesthetic" },
-    { id: "wedding", label: "Weddings", mode: "search", q: "wedding inspiration" },
-    { id: "photography", label: "Photography", mode: "search", q: "photography inspiration" },
-    { id: "diy", label: "DIY", mode: "search", q: "diy crafts" },
-    { id: "architecture", label: "Architecture", mode: "search", q: "architecture photography" },
+    { id: "posters", label: "Posters", mode: "search", q: "graphic design poster typography" },
+    { id: "birthday", label: "Birthday Edits", mode: "search", q: "happy birthday poster design" },
+    { id: "prompts", label: "AI Prompts", mode: "search", q: "gemini ai photo editing prompt" },
+    { id: "saree", label: "Desi & Saree", mode: "search", q: "bengali girl saree aesthetic" },
+    { id: "fonts", label: "Typography", mode: "search", q: "rich fonts poster design" },
+    { id: "frames", label: "Frames", mode: "search", q: "polaroid flower photo frame png" },
+    { id: "music", label: "Music Cards", mode: "search", q: "music player overlay aesthetic" },
+    { id: "surreal", label: "Surreal Art", mode: "search", q: "surreal aesthetic art" },
+    { id: "cars", label: "Cars", mode: "search", q: "jdm car night edit" },
+    { id: "anime", label: "Anime", mode: "search", q: "anime art aesthetic" },
+    { id: "football", label: "Football", mode: "search", q: "football poster edit" },
+    { id: "cricket", label: "Cricket", mode: "search", q: "cricket edit wallpaper" },
+    { id: "islamic", label: "Islamic", mode: "search", q: "islamic aesthetic calligraphy" },
+    { id: "fashion", label: "Streetwear", mode: "search", q: "streetwear outfit men" },
+    { id: "nature", label: "Nature", mode: "search", q: "dark flower macro photography" },
+    { id: "minimal", label: "Minimal", mode: "search", q: "minimalist logo design" },
   ];
 
   const TRENDING = [
-    "aesthetic wallpaper", "home decor ideas", "outfit inspo", "aesthetic video",
-    "coffee aesthetic", "travel photography", "nature wallpaper", "pink aesthetic",
-    "anime art", "cute cats", "food aesthetic", "minimalist design",
-    "street style", "digital art", "space wallpaper", "vintage aesthetic",
+    "happy birthday poster design", "gemini ai photo editing prompt", "graphic design poster typography",
+    "bengali girl saree aesthetic", "music player overlay aesthetic", "rich fonts poster design",
+    "polaroid flower photo frame png", "social media poster design", "cinematic portrait edit",
+    "surreal aesthetic art", "football poster edit", "cricket edit wallpaper",
+    "jdm car night edit video", "islamic aesthetic calligraphy", "bgmi gaming thumbnail", "rain aesthetic video",
   ];
 
   const SEEDS = [
@@ -342,12 +399,386 @@
     searchClear.classList.toggle("show", searchInput.value.length > 0);
   }
 
+  // ------------------------------------------------------------------ per-device taste & country engine
+  const COUNTRY_NAMES = {
+    BD: "Bangladesh",
+    IN: "India",
+    PK: "Pakistan",
+    US: "United States",
+    GB: "United Kingdom",
+    JP: "Japan",
+    KR: "South Korea",
+    GLOBAL: "Global",
+  };
+  const TZ_TO_COUNTRY = {
+    "Asia/Dhaka": "BD",
+    "Asia/Kolkata": "IN",
+    "Asia/Calcutta": "IN",
+    "Asia/Karachi": "PK",
+    "Asia/Tokyo": "JP",
+    "Asia/Seoul": "KR",
+    "Europe/London": "GB",
+  };
+  const TASTE_STOP = new Set([
+    "the", "and", "for", "with", "that", "this", "from", "are", "was", "have", "has",
+    "you", "your", "into", "over", "near", "next", "very", "pin", "pins", "photo",
+    "image", "picture", "aesthetic", "viral", "foryou", "fyp", "trending", "wallpaper",
+    "background", "cute", "best", "nice", "new", "video", "videos", "idea", "ideas",
+    "inspo", "inspiration", "untitled", "pinterest",
+  ]);
+  const HALF_LIFE_MS = 14 * 24 * 60 * 60 * 1000;
+
+  let deviceId = "";
+  let detectedCountry = "GLOBAL";
+  let tasteModalOpen = false;
+  let dwellTimer = null;
+  let taste = {
+    countryOverride: "AUTO",
+    topics: {},
+    photoScore: 0,
+    videoScore: 0,
+    signals: 0,
+    seen: [],
+    updatedAt: Date.now(),
+  };
+
+  function makeDeviceId() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return `dev-${window.crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+    }
+    return `dev-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
+  }
+
+  function guessCountryLocal() {
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+      if (TZ_TO_COUNTRY[tz]) return TZ_TO_COUNTRY[tz];
+      if (/^America\//.test(tz)) return "US";
+    } catch { /* ignore */ }
+    const lang = (navigator.language || "").toLowerCase();
+    if (lang.includes("-bd") || lang.startsWith("bn")) return "BD";
+    if (lang.includes("-in") || lang.startsWith("hi")) return "IN";
+    if (lang.includes("-pk") || lang.startsWith("ur")) return "PK";
+    if (lang.includes("-gb")) return "GB";
+    if (lang.includes("-jp") || lang.startsWith("ja")) return "JP";
+    if (lang.includes("-kr") || lang.startsWith("ko")) return "KR";
+    if (lang.includes("-us")) return "US";
+    return "BD";
+  }
+
+  function readObjStore(key) {
+    try {
+      const raw = localStorage.getItem(key);
+      const val = raw ? JSON.parse(raw) : null;
+      return val && typeof val === "object" && !Array.isArray(val) ? val : null;
+    } catch { return null; }
+  }
+
+  function decayTaste() {
+    const now = Date.now();
+    const elapsed = Math.max(0, now - (Number(taste.updatedAt) || now));
+    if (elapsed > 60 * 60 * 1000) {
+      const factor = Math.pow(0.5, elapsed / HALF_LIFE_MS);
+      const next = {};
+      for (const [k, v] of Object.entries(taste.topics || {})) {
+        const nv = Number(v) * factor;
+        if (nv >= 0.35) next[k] = Number(nv.toFixed(2));
+      }
+      taste.topics = next;
+      taste.photoScore = Number(((Number(taste.photoScore) || 0) * factor).toFixed(2));
+      taste.videoScore = Number(((Number(taste.videoScore) || 0) * factor).toFixed(2));
+      taste.updatedAt = now;
+    }
+  }
+
+  function loadTaste() {
+    try {
+      const existing = localStorage.getItem(STORE.device);
+      if (existing && /^[a-z0-9-]{6,40}$/i.test(existing)) deviceId = existing;
+      else {
+        deviceId = makeDeviceId();
+        localStorage.setItem(STORE.device, deviceId);
+      }
+    } catch {
+      deviceId = makeDeviceId();
+    }
+    detectedCountry = guessCountryLocal();
+    const savedTaste = readObjStore(STORE.taste);
+    if (savedTaste) {
+      const co = String(savedTaste.countryOverride || "AUTO").toUpperCase();
+      taste = {
+        countryOverride: co === "AUTO" || COUNTRY_NAMES[co] ? co : "AUTO",
+        topics: savedTaste.topics && typeof savedTaste.topics === "object" ? savedTaste.topics : {},
+        photoScore: Number(savedTaste.photoScore) || 0,
+        videoScore: Number(savedTaste.videoScore) || 0,
+        signals: Number(savedTaste.signals) || 0,
+        seen: Array.isArray(savedTaste.seen) ? savedTaste.seen.filter((x) => typeof x === "string").slice(-LIMIT.seen) : [],
+        updatedAt: Number(savedTaste.updatedAt) || Date.now(),
+      };
+    }
+    decayTaste();
+  }
+
+  const saveTasteSoon = debounce(() => {
+    writeStore(STORE.taste, taste);
+  }, 1200);
+
+  function saveTasteNow() {
+    writeStore(STORE.taste, taste);
+  }
+
+  function activeCountryCode() {
+    if (taste.countryOverride && taste.countryOverride !== "AUTO" && COUNTRY_NAMES[taste.countryOverride]) {
+      return taste.countryOverride;
+    }
+    return COUNTRY_NAMES[detectedCountry] ? detectedCountry : "GLOBAL";
+  }
+
+  function activeCountryName() {
+    return COUNTRY_NAMES[activeCountryCode()] || "Global";
+  }
+
+  function addTopicWeight(rawTopic, weight) {
+    const clean = String(rawTopic || "").toLowerCase().replace(/[^a-z0-9\s]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 48);
+    if (!clean || clean.length < 3 || TASTE_STOP.has(clean)) return;
+    const next = (Number(taste.topics[clean]) || 0) + weight;
+    taste.topics[clean] = Number(Math.min(500, next).toFixed(2));
+  }
+
+  function pruneTopics() {
+    const entries = Object.entries(taste.topics);
+    if (entries.length <= LIMIT.topics) return;
+    entries.sort((a, b) => b[1] - a[1]);
+    taste.topics = Object.fromEntries(entries.slice(0, LIMIT.topics));
+  }
+
+  function pinTasteTerms(pin) {
+    const out = [];
+    if (Array.isArray(pin.visualTags) && pin.visualTags.length) {
+      for (const t of pin.visualTags.slice(0, 4)) out.push(t);
+    }
+    if (out.length < 2 && pin.title) {
+      const words = pin.title.toLowerCase().replace(/[^a-z0-9\s]+/g, " ").split(/\s+/).filter((w) => w.length > 2 && !TASTE_STOP.has(w));
+      if (words.length >= 2) out.push(words.slice(0, 2).join(" "));
+      else if (words.length === 1) out.push(words[0]);
+    }
+    if (out.length < 3 && pin.board && pin.board.name) out.push(pin.board.name);
+    return out.slice(0, 4);
+  }
+
+  function syncTrackToApi(payload) {
+    if (!deviceId) return;
+    try {
+      fetch("/api/track", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Device-Id": deviceId },
+        body: JSON.stringify({ device: deviceId, country: activeCountryCode(), ...payload }),
+        keepalive: true,
+      }).catch(() => {});
+    } catch { /* non-blocking best effort */ }
+  }
+
+  function recordPinTaste(kind, pin, weight) {
+    if (!pin || !pin.id) return;
+    const w = Number(weight) || 1;
+    const terms = pinTasteTerms(pin);
+    terms.forEach((t, i) => addTopicWeight(t, i === 0 ? w : w * 0.65));
+    if (pin.isVideo) taste.videoScore = Number((taste.videoScore + w).toFixed(2));
+    else taste.photoScore = Number((taste.photoScore + w).toFixed(2));
+    taste.signals = (Number(taste.signals) || 0) + 1;
+    taste.updatedAt = Date.now();
+    pruneTopics();
+    saveTasteSoon();
+    syncTasteUI();
+    if (kind === "save" || kind === "download") saveTasteNow();
+    syncTrackToApi({
+      event: kind,
+      pinId: pin.id,
+      title: pin.title || "",
+      tags: Array.isArray(pin.visualTags) ? pin.visualTags.slice(0, 6) : [],
+      boardName: pin.board && pin.board.name ? pin.board.name : "",
+      media: pin.isVideo ? "video" : "photo",
+      weight: w,
+    });
+  }
+
+  function recordSearchTaste(query) {
+    const clean = String(query || "").trim().slice(0, 60);
+    if (!clean || clean.length < 3) return;
+    addTopicWeight(clean, 4);
+    taste.signals = (Number(taste.signals) || 0) + 1;
+    taste.updatedAt = Date.now();
+    pruneTopics();
+    saveTasteSoon();
+    syncTasteUI();
+    syncTrackToApi({ event: "search", query: clean, weight: 4 });
+  }
+
+  function recordSeenPins(pins) {
+    if (!Array.isArray(pins) || !pins.length) return;
+    const set = new Set(taste.seen);
+    let changed = false;
+    for (const p of pins) {
+      if (p && p.id && !set.has(p.id)) {
+        set.add(p.id);
+        taste.seen.push(p.id);
+        changed = true;
+      }
+    }
+    if (taste.seen.length > LIMIT.seen) {
+      taste.seen = taste.seen.slice(-LIMIT.seen);
+      changed = true;
+    }
+    if (changed) saveTasteSoon();
+  }
+
+  function topTasteEntries(limit = 6) {
+    return Object.entries(taste.topics || {})
+      .map(([k, v]) => [k, Number(v) || 0])
+      .filter(([, v]) => v > 0.5)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, limit);
+  }
+
+  function topTasteTopics(limit = 5) {
+    return topTasteEntries(limit).map(([k]) => k);
+  }
+
+  function currentMediaBias() {
+    const total = taste.photoScore + taste.videoScore;
+    if (total < 6) return "balanced";
+    const videoRatio = taste.videoScore / total;
+    if (videoRatio >= 0.52) return "video";
+    if (videoRatio <= 0.22) return "photo";
+    return "balanced";
+  }
+
+  function startDwell(pin) {
+    flushDwell();
+    if (!pin || !pin.id) return;
+    dwellTimer = { pin, start: Date.now() };
+  }
+
+  function flushDwell() {
+    if (!dwellTimer) return;
+    const { pin, start } = dwellTimer;
+    dwellTimer = null;
+    const secs = (Date.now() - start) / 1000;
+    if (secs >= 15) recordPinTaste("dwell", pin, 3);
+    else if (secs >= 8) recordPinTaste("dwell", pin, 2);
+    else if (secs >= 3) recordPinTaste("dwell", pin, 1);
+  }
+
+  function syncTasteUI() {
+    const code = activeCountryCode();
+    if (tasteBtnLabel) {
+      tasteBtnLabel.textContent = taste.signals > 0 ? `${code} · ${taste.signals}` : code;
+    }
+    if (!tasteModalOpen) return;
+    if (tasteCountry) tasteCountry.value = taste.countryOverride || "AUTO";
+    if (tasteDetected) tasteDetected.textContent = `Detected: ${COUNTRY_NAMES[detectedCountry] || detectedCountry}`;
+    if (tasteSignals) tasteSignals.textContent = String(taste.signals || 0);
+    if (tasteDevice) tasteDevice.textContent = deviceId || "—";
+    if (tasteSeenCount) tasteSeenCount.textContent = `${taste.seen.length} seen pin${taste.seen.length === 1 ? "" : "s"} filtered`;
+    const total = taste.photoScore + taste.videoScore;
+    const photoPct = total > 0 ? Math.round((taste.photoScore / total) * 100) : 50;
+    const videoPct = 100 - photoPct;
+    if (tasteBarPhoto) tasteBarPhoto.style.width = `${photoPct}%`;
+    if (tasteBarVideo) tasteBarVideo.style.width = `${videoPct}%`;
+    if (tastePhotoPct) tastePhotoPct.textContent = `Photos ${photoPct}%`;
+    if (tasteVideoPct) tasteVideoPct.textContent = `Videos ${videoPct}%`;
+    const bias = currentMediaBias();
+    if (tasteMediaBias) tasteMediaBias.textContent = bias === "video" ? "Video boosted" : bias === "photo" ? "Photo boosted" : "Balanced";
+    if (tasteTopics) {
+      tasteTopics.textContent = "";
+      const entries = topTasteEntries(10);
+      if (!entries.length) {
+        const p = document.createElement("p");
+        p.className = "taste-empty";
+        p.textContent = "Browse, open, watch, or save a few pins and this device will learn your exact style automatically.";
+        tasteTopics.appendChild(p);
+      } else {
+        const frag = document.createDocumentFragment();
+        for (const [topic, score] of entries) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "taste-topic";
+          const lbl = document.createElement("span");
+          lbl.textContent = topic;
+          const sc = document.createElement("em");
+          sc.textContent = String(Math.round(score));
+          btn.append(lbl, sc);
+          btn.addEventListener("click", () => {
+            closeTasteModal();
+            runSearch(topic, "");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          });
+          frag.appendChild(btn);
+        }
+        tasteTopics.appendChild(frag);
+      }
+    }
+  }
+
+  function openTasteModal() {
+    if (!tasteModal) return;
+    tasteModalOpen = true;
+    tasteModal.classList.remove("hidden");
+    html.classList.add("locked");
+    syncTasteUI();
+    if (tastePanel) tastePanel.focus();
+  }
+
+  function closeTasteModal() {
+    if (!tasteModal || !tasteModalOpen) return;
+    tasteModalOpen = false;
+    tasteModal.classList.add("hidden");
+    if (!viewerOpen && !apiModalOpen) html.classList.remove("locked");
+  }
+
+  function resetTasteProfile() {
+    taste = {
+      countryOverride: taste.countryOverride || "AUTO",
+      topics: {},
+      photoScore: 0,
+      videoScore: 0,
+      signals: 0,
+      seen: [],
+      updatedAt: Date.now(),
+    };
+    saveTasteNow();
+    syncTasteUI();
+    if (deviceId) {
+      fetch(`/api/profile/reset?device=${encodeURIComponent(deviceId)}`).catch(() => {});
+    }
+    toast("Algorithm reset for this device");
+    if (state.mode === "home") {
+      updateHead();
+      startFeed();
+    }
+  }
+
+  async function refreshGeoCountry() {
+    try {
+      const data = await api("/api/geo");
+      if (data && data.country && COUNTRY_NAMES[data.country]) {
+        const changed = data.country !== detectedCountry;
+        detectedCountry = data.country;
+        syncTasteUI();
+        if (changed && taste.countryOverride === "AUTO" && state.mode === "home") {
+          updateHead();
+        }
+      }
+    } catch { /* keep local timezone guess */ }
+  }
+
   function addRecent(q) {
     const clean = String(q || "").trim().replace(/\s+/g, " ").slice(0, 120);
     if (!clean) return;
     const k = clean.toLowerCase();
     state.recents = [clean, ...state.recents.filter((r) => r.toLowerCase() !== k)].slice(0, LIMIT.recents);
     writeStore(STORE.recents, state.recents);
+    recordSearchTaste(clean);
   }
 
   function localSuggestions(q) {
@@ -643,7 +1074,10 @@
     let sub = "";
     if (state.mode === "home") {
       title = "Ideas for you";
-      sub = state.viewed.length ? "Fresh picks, plus your recently viewed" : "Fresh picks, refreshed through the day";
+      const countryName = activeCountryName();
+      sub = taste.signals > 0
+        ? `Tailored for you · ${countryName} · ${taste.signals} signal${taste.signals === 1 ? "" : "s"}`
+        : `${countryName} picks, refreshed through the day`;
     } else if (state.mode === "saved") {
       title = "Saved";
       sub = state.saved.length ? `${state.saved.length} pin${state.saved.length === 1 ? "" : "s"}` : "";
@@ -660,6 +1094,7 @@
     }
     feedTitle.textContent = title;
     feedSub.textContent = sub;
+    syncTasteUI();
     document.title = `${title.replace(/[“”]/g, "")} · Ennvo Lab`;
   }
 
@@ -828,7 +1263,8 @@
   }
 
   function bestCardSrc(pin) {
-    for (const u of [pin.medium, pin.small, pin.thumbnail, pin.image]) {
+    // Prefer 474x for instant decoding & silky 60-120fps scrolling (srcset handles Retina)
+    for (const u of [pin.small, pin.medium, pin.thumbnail, pin.image]) {
       if (u && !/\/originals\//.test(u)) return u;
     }
     return pin.image;
@@ -854,14 +1290,14 @@
     img.draggable = false;
     if (eagerIndex < 6) {
       img.loading = "eager";
-      if (eagerIndex < 3) img.fetchPriority = "high";
+      if (eagerIndex < 4) img.fetchPriority = "high";
     } else {
       img.loading = "lazy";
     }
     const srcset = cardSrcSet(pin);
     if (srcset) {
       img.srcset = srcset;
-      img.sizes = "(max-width: 520px) 46vw, (max-width: 899px) 28vw, 280px";
+      img.sizes = "(max-width: 520px) 47vw, (max-width: 960px) 30vw, 270px";
     }
     img.addEventListener("load", () => {
       media.classList.add("ready");
@@ -957,6 +1393,9 @@
       added++;
     }
     syncSavedUI();
+    if (state.mode === "home" && added > 0) {
+      recordSeenPins(state.items.slice(-added));
+    }
     state.cursor = page.cursor ?? null;
     if (!state.cursor) state.done = true;
     updateHead();
@@ -965,10 +1404,22 @@
 
   function fetchPage(cursor) {
     if (state.mode === "home") {
-      return api(`/api/home?limit=28&cursor=${encodeURIComponent(cursor ?? "0")}`);
+      const p = new URLSearchParams({
+        limit: "28",
+        cursor: String(cursor ?? "0"),
+        country: activeCountryCode(),
+      });
+      if (deviceId) p.set("device", deviceId);
+      const topics = topTasteTopics(5);
+      if (topics.length) p.set("topics", topics.join(","));
+      const bias = currentMediaBias();
+      if (bias !== "balanced") p.set("mediaBias", bias);
+      if (taste.seen.length) p.set("seen", taste.seen.slice(-100).join(","));
+      return api(`/api/home?${p.toString()}`);
     }
     if (state.mode === "search") {
-      const p = new URLSearchParams({ q: state.q, limit: "24" });
+      const p = new URLSearchParams({ q: state.q, limit: "24", country: activeCountryCode() });
+      if (deviceId) p.set("device", deviceId);
       if (state.media === "video" || state.media === "photo") p.set("media", state.media);
       if (cursor) p.set("cursor", String(cursor));
       return api(`/api/search?${p.toString()}`);
@@ -1095,8 +1546,15 @@
     if (ok && seq === loadSeq) afterPage(seq);
   }
 
+  const MAX_FEED_ITEMS = 320;
+
   async function loadMore() {
     if (state.mode === "saved" || state.loading || state.done) return;
+    if (state.items.length >= MAX_FEED_ITEMS) {
+      state.done = true;
+      setSentinel("end");
+      return;
+    }
     const seq = loadSeq;
     if (state.prefetch && state.prefetch.seq === seq) {
       const page = state.prefetch.page;
@@ -1205,6 +1663,7 @@
     } else {
       state.saved.unshift(clean);
       if (state.saved.length > LIMIT.saved) state.saved.length = LIMIT.saved;
+      recordPinTaste("save", clean, 6);
       toast("Saved — find it under Saved");
     }
     writeStore(STORE.saved, state.saved);
@@ -1296,12 +1755,14 @@
     return `/api/download?url=${encodeURIComponent(pin.image)}&name=${encodeURIComponent(slugify(pin.title, `pin-${String(pin.id).slice(-8)}`))}`;
   }
   function videoDlUrl(pin) {
-    return `/api/video?url=${encodeURIComponent(pin.video.hls)}&name=${encodeURIComponent(slugify(pin.title, `video-${String(pin.id).slice(-8)}`))}`;
+    const src = videoPrimaryUrl(pin);
+    return `/api/video?url=${encodeURIComponent(src)}&name=${encodeURIComponent(slugify(pin.title, `video-${String(pin.id).slice(-8)}`))}`;
   }
 
   function quickDownload(pin, btn) {
     if (!pin) return;
-    const isVideo = Boolean(pin.isVideo && pin.video && pin.video.hls);
+    const isVideo = hasPlayableVideo(pin);
+    recordPinTaste("download", pin, 5);
     const a = document.createElement("a");
     a.href = isVideo ? videoDlUrl(pin) : imageDlUrl(pin);
     a.download = "";
@@ -1318,7 +1779,7 @@
   }
 
   function renderDownloadButton(pin) {
-    const isVideo = Boolean(pin.isVideo && pin.video && pin.video.hls);
+    const isVideo = hasPlayableVideo(pin);
     vDownload.disabled = false;
     vDownload.classList.remove("done", "failed");
     vDownload.dataset.pin = pin.id;
@@ -1335,7 +1796,7 @@
   function resetDownloadButton() {
     const pin = currentViewerPin();
     if (!pin) return;
-    const isVideo = Boolean(pin.isVideo && pin.video && pin.video.hls);
+    const isVideo = hasPlayableVideo(pin);
     vDownload.classList.remove("done", "failed");
     const label = $("vDlLabel");
     if (label) label.textContent = isVideo ? "Save video" : "Download";
@@ -1346,7 +1807,8 @@
     if (!pin) return;
     const btn = vDownload;
     if (btn.dataset.busy === "1") return;
-    const isVideo = Boolean(pin.isVideo && pin.video && pin.video.hls);
+    const isVideo = hasPlayableVideo(pin);
+    recordPinTaste("download", pin, 5);
     const token = String(++dlSeq);
     btn.dataset.dl = token;
     btn.dataset.busy = "1";
@@ -1522,11 +1984,16 @@
     const ul = document.createElement("span");
     ul.textContent = "Tap for sound";
     unmute.appendChild(ul);
+    let unmuteTracked = false;
     unmute.addEventListener("click", (e) => {
       e.stopPropagation();
       video.muted = false;
       video.volume = 1;
       unmute.classList.add("hidden");
+      if (!unmuteTracked) {
+        unmuteTracked = true;
+        recordPinTaste("unmute", pin, 3);
+      }
       video.play().catch(() => {});
     });
     vStage.appendChild(unmute);
@@ -1538,50 +2005,71 @@
       if (!video.muted) unmute.classList.add("hidden");
     });
 
-    const proxySrc = `/api/hls?url=${encodeURIComponent(pin.video.hls)}`;
-    const Hls = window.Hls;
     const startPlayback = () => { video.play().catch(() => {}); };
-
-    if (Hls && Hls.isSupported()) {
-      const hls = new Hls({
-        enableWorker: true,
-        capLevelToPlayerSize: true,
-        maxBufferLength: 24,
-        backBufferLength: 10,
-        startLevel: -1,
-      });
-      state.hls = hls;
-      state.cleanupMedia = () => { try { hls.destroy(); } catch { /* ignore */ } };
-      let netRetries = 0;
-      let mediaRetries = 0;
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        if (token === state.viewerToken) startPlayback();
-      });
-      hls.on(Hls.Events.ERROR, (_ev, data) => {
-        if (!data || !data.fatal || token !== state.viewerToken) return;
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && netRetries < 1) { netRetries++; hls.startLoad(); return; }
-        if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries < 1) { mediaRetries++; hls.recoverMediaError(); return; }
-        spinner.remove();
-        unmute.classList.add("hidden");
-        if (state.hls === hls) { try { hls.destroy(); } catch { /* ignore */ } state.hls = null; }
-        showMediaError("This video couldn't play here.", pin);
-      });
-      hls.loadSource(proxySrc);
-      hls.attachMedia(video);
-    } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      video.src = proxySrc;
+    const playDirectMp4 = () => {
+      if (!pin.video || !pin.video.mp4 || token !== state.viewerToken) return false;
+      video.src = pin.video.mp4;
       video.addEventListener("loadedmetadata", () => { if (token === state.viewerToken) startPlayback(); }, { once: true });
       video.addEventListener("error", () => {
         if (token !== state.viewerToken) return;
         spinner.remove();
         unmute.classList.add("hidden");
         showMediaError("This video couldn't play here.", pin);
-      });
-    } else {
+      }, { once: true });
+      return true;
+    };
+
+    if (pin.video && pin.video.hls) {
+      const proxySrc = `/api/hls?url=${encodeURIComponent(pin.video.hls)}`;
+      const Hls = window.Hls;
+      if (Hls && Hls.isSupported()) {
+        const hls = new Hls({
+          enableWorker: true,
+          capLevelToPlayerSize: true,
+          maxBufferLength: 24,
+          backBufferLength: 10,
+          startLevel: -1,
+        });
+        state.hls = hls;
+        state.cleanupMedia = () => { try { hls.destroy(); } catch { /* ignore */ } };
+        let netRetries = 0;
+        let mediaRetries = 0;
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          if (token === state.viewerToken) startPlayback();
+        });
+        hls.on(Hls.Events.ERROR, (_ev, data) => {
+          if (!data || !data.fatal || token !== state.viewerToken) return;
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR && netRetries < 1) { netRetries++; hls.startLoad(); return; }
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries < 1) { mediaRetries++; hls.recoverMediaError(); return; }
+          if (state.hls === hls) { try { hls.destroy(); } catch { /* ignore */ } state.hls = null; }
+          if (playDirectMp4()) return;
+          spinner.remove();
+          unmute.classList.add("hidden");
+          showMediaError("This video couldn't play here.", pin);
+        });
+        hls.loadSource(proxySrc);
+        hls.attachMedia(video);
+      } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+        video.src = proxySrc;
+        video.addEventListener("loadedmetadata", () => { if (token === state.viewerToken) startPlayback(); }, { once: true });
+        video.addEventListener("error", () => {
+          if (token !== state.viewerToken) return;
+          if (playDirectMp4()) return;
+          spinner.remove();
+          unmute.classList.add("hidden");
+          showMediaError("This video couldn't play here.", pin);
+        }, { once: true });
+      } else if (!playDirectMp4()) {
+        spinner.remove();
+        unmute.classList.add("hidden");
+        video.remove();
+        showMediaError("Video playback isn't supported in this browser.", pin);
+      }
+    } else if (!playDirectMp4()) {
       spinner.remove();
       unmute.classList.add("hidden");
       video.remove();
-      showMediaError("Video playback isn't supported in this browser.", pin);
+      showMediaError("This video couldn't play here.", pin);
     }
   }
 
@@ -1592,7 +2080,7 @@
     const spinner = document.createElement("div");
     spinner.className = "v-spinner";
     vStage.appendChild(spinner);
-    if (pin.isVideo && pin.video && pin.video.hls) renderVideoStage(pin, token, spinner);
+    if (hasPlayableVideo(pin)) renderVideoStage(pin, token, spinner);
     else renderImageStage(pin, token, spinner);
   }
 
@@ -1617,27 +2105,59 @@
     return "aesthetic";
   }
 
-  async function fetchRelatedList(pin) {
-    const q0 = relatedQuery(pin);
-    const cached = state.relatedCache.get(q0);
+  let relatedAbort = null;
+
+  async function fetchRelatedList(pin, signal) {
+    const cacheKey = `${pin.id}:${activeCountryCode()}`;
+    const cached = state.relatedCache.get(cacheKey);
     if (cached) return cached;
-    const queries = [q0];
-    const bq = cleanQueryWords(pin.board && pin.board.name, 3);
-    if (bq && bq !== q0) queries.push(bq);
-    if (!queries.includes("aesthetic")) queries.push("aesthetic");
-    let best = [];
-    for (const q of queries) {
-      let items = [];
-      try {
-        const data = await api(`/api/related?q=${encodeURIComponent(q)}&exclude=${encodeURIComponent(pin.id)}&limit=14`);
-        items = (Array.isArray(data.items) ? data.items : []).map(sanitizePin).filter((p) => p && p.id !== pin.id);
-      } catch { items = []; }
-      if (items.length > best.length) best = items;
-      if (items.length >= 6) break;
+
+    const tags = Array.isArray(pin.visualTags) ? pin.visualTags.slice(0, 6) : [];
+    const q = relatedQuery(pin);
+    const params = new URLSearchParams({
+      q: tags[0] || q || "aesthetic",
+      exclude: pin.id,
+      limit: "14",
+      country: activeCountryCode(),
+    });
+    if (tags.length) params.set("tags", tags.join(","));
+    if (pin.altText) params.set("alt", pin.altText.slice(0, 200));
+    if (pin.board && pin.board.id) params.set("boardId", pin.board.id);
+    if (pin.dominantColor) params.set("color", pin.dominantColor);
+    if (pin.width && pin.height) params.set("aspect", (pin.width / pin.height).toFixed(2));
+    params.set("media", pin.isVideo ? "video" : "photo");
+
+    let items = [];
+    try {
+      const data = await api(`/api/related?${params.toString()}`, { signal });
+      items = (Array.isArray(data.items) ? data.items : []).map(sanitizePin).filter((p) => p && p.id !== pin.id);
+    } catch (err) {
+      if (err && err.name === "AbortError") throw err;
+      items = [];
     }
-    state.relatedCache.set(q0, best);
-    if (state.relatedCache.size > 120) state.relatedCache.delete(state.relatedCache.keys().next().value);
-    return best;
+
+    if (items.length < 4 && pin.board && pin.board.name) {
+      const bq = cleanQueryWords(pin.board.name, 3);
+      if (bq && bq !== q) {
+        try {
+          const data = await api(`/api/related?q=${encodeURIComponent(bq)}&exclude=${encodeURIComponent(pin.id)}&limit=14&country=${encodeURIComponent(activeCountryCode())}`, { signal });
+          const more = (Array.isArray(data.items) ? data.items : []).map(sanitizePin).filter((p) => p && p.id !== pin.id);
+          const seen = new Set(items.map((x) => x.id));
+          for (const m of more) {
+            if (!seen.has(m.id)) { seen.add(m.id); items.push(m); }
+          }
+        } catch (err) {
+          if (err && err.name === "AbortError") throw err;
+        }
+      }
+    }
+
+    const finalList = items.slice(0, 14);
+    if (finalList.length) {
+      state.relatedCache.set(cacheKey, finalList);
+      if (state.relatedCache.size > 120) state.relatedCache.delete(state.relatedCache.keys().next().value);
+    }
+    return finalList;
   }
 
   function renderRelatedSkeletons() {
@@ -1654,7 +2174,7 @@
 
   function renderRelatedList(items, pin, token) {
     vRelated.textContent = "";
-    vRelCount.textContent = items.length ? `${items.length} idea${items.length === 1 ? "" : "s"}` : "";
+    vRelCount.textContent = items.length ? `${items.length} match${items.length === 1 ? "" : "es"}` : "";
     if (!items.length) {
       const e = document.createElement("div");
       e.className = "rel-empty";
@@ -1694,6 +2214,7 @@
         b.appendChild(t);
       }
       b.addEventListener("click", () => {
+        recordPinTaste("related", p, 3);
         if (token === state.viewerToken) openViewer(items, i);
       });
       frag.appendChild(b);
@@ -1702,20 +2223,29 @@
   }
 
   async function loadRelatedFor(pin, token) {
-    const q0 = relatedQuery(pin);
-    const cached = state.relatedCache.get(q0);
+    if (relatedAbort) {
+      try { relatedAbort.abort(); } catch { /* ignore */ }
+      relatedAbort = null;
+    }
+    const cacheKey = `${pin.id}:${activeCountryCode()}`;
+    const cached = state.relatedCache.get(cacheKey);
     if (cached) {
       renderRelatedList(cached.filter((p) => p.id !== pin.id), pin, token);
       return;
     }
     renderRelatedSkeletons();
+    const ctrl = new AbortController();
+    relatedAbort = ctrl;
     try {
-      const list = (await fetchRelatedList(pin)).filter((p) => p.id !== pin.id);
+      const list = (await fetchRelatedList(pin, ctrl.signal)).filter((p) => p.id !== pin.id);
       if (token !== state.viewerToken) return;
       renderRelatedList(list, pin, token);
-    } catch {
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
       if (token !== state.viewerToken) return;
       renderRelatedList([], pin, token);
+    } finally {
+      if (relatedAbort === ctrl) relatedAbort = null;
     }
   }
 
@@ -1805,6 +2335,32 @@
     }
 
     renderMeta(pin);
+    if (vTags) {
+      vTags.textContent = "";
+      const tags = Array.isArray(pin.visualTags) ? pin.visualTags.slice(0, 6) : [];
+      if (tags.length) {
+        const frag = document.createDocumentFragment();
+        for (const t of tags) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "v-tag";
+          b.textContent = t;
+          b.addEventListener("click", () => {
+            addRecent(t);
+            closeViewer();
+            runSearch(t, "");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          });
+          frag.appendChild(b);
+        }
+        vTags.appendChild(frag);
+        vTags.classList.remove("hidden");
+      } else {
+        vTags.classList.add("hidden");
+      }
+    }
+    recordPinTaste("open", pin, 2);
+    startDwell(pin);
     renderDownloadButton(pin);
     syncViewerSaveButton(pin);
     renderRelatedSkeletons();
@@ -1828,6 +2384,7 @@
 
   function closeViewer() {
     if (!viewerOpen) return;
+    flushDwell();
     viewerOpen = false;
     state.viewerToken++;
     cleanupViewerMedia();
@@ -1847,6 +2404,7 @@
     if (!viewerOpen) return;
     const next = state.viewerIndex + delta;
     if (next < 0 || next >= state.viewerList.length) return;
+    flushDwell();
     state.viewerIndex = next;
     renderViewer();
   }
@@ -2000,6 +2558,13 @@
 
     // keyboard
     document.addEventListener("keydown", (e) => {
+      if (tasteModalOpen) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          closeTasteModal();
+        }
+        return;
+      }
       if (apiModalOpen) {
         if (e.key === "Escape") {
           e.preventDefault();
@@ -2074,20 +2639,45 @@
     if (apiForm) apiForm.addEventListener("submit", (e) => { e.preventDefault(); runApiExplorer(); });
     if (apiCopyUrl) apiCopyUrl.addEventListener("click", () => copyText(fullApiUrl(), "URL copied"));
     if (apiCopyCurl) apiCopyCurl.addEventListener("click", () => copyText(`curl -s "${fullApiUrl()}"`, "cURL copied"));
+
+    // Personalization & Country controls
+    if (tasteBtn) tasteBtn.addEventListener("click", openTasteModal);
+    if (tasteClose) tasteClose.addEventListener("click", closeTasteModal);
+    if (tasteBackdrop) tasteBackdrop.addEventListener("click", closeTasteModal);
+    if (tasteCountry) {
+      tasteCountry.addEventListener("change", () => {
+        taste.countryOverride = tasteCountry.value || "AUTO";
+        saveTasteNow();
+        syncTasteUI();
+        updateHead();
+        toast(`Region set to ${taste.countryOverride === "AUTO" ? `Auto (${activeCountryName()})` : activeCountryName()}`);
+        if (state.mode === "home") startFeed();
+      });
+    }
+    if (tasteReset) tasteReset.addEventListener("click", resetTasteProfile);
+    window.addEventListener("beforeunload", () => {
+      flushDwell();
+      saveTasteNow();
+    });
   }
 
   // ------------------------------------------------------------------ API Explorer
   const API_ENDPOINTS = [
-    { path: "/api/home?limit=6&cursor=0", desc: "Curated interleaved home feed" },
-    { path: "/api/search?q=minimal%20interior&limit=6&media=all", desc: "Search all, photo, or video" },
-    { path: "/api/search?q=aesthetic%20video&limit=4&media=video", desc: "Video-only search with HLS URLs" },
-    { path: "/api/search?q=nature%20photography&limit=6&media=photo", desc: "Photo-only search" },
-    { path: "/api/suggest?q=aesth&limit=8", desc: "Ranked suggestions with thumbnails" },
-    { path: "/api/trending", desc: "Trending queries & daily topics" },
-    { path: "/api/related?q=coffee%20aesthetic&limit=6", desc: "Related ideas lookup" },
+    { path: "/api/home?limit=6&cursor=0&country=BD", desc: "Personalized & country-aware home feed" },
+    { path: "/api/search?q=happy%20birthday%20poster&country=BD&sort=popular&limit=6", desc: "Search + country + sort (popular/video)" },
+    { path: "/api/search?q=cinematic%20video%20edit&country=BD&limit=4&media=video", desc: "Video-only search (HLS + MP4)" },
+    { path: "/api/search?q=bengali%20saree&country=BD&limit=6&media=photo", desc: "Photo-only regional search" },
+    { path: "/api/related?q=happy%20birthday%20poster&tags=Birthday%20Greeting%20Poster&country=BD&limit=6", desc: "Same-design visual similarity match" },
+    { path: "/api/track?device=demo-device&event=search&query=birthday%20poster&country=BD", desc: "Track events per device (GET or POST)" },
+    { path: "/api/profile?device=demo-device", desc: "Live device taste profile & analytics" },
+    { path: "/api/categories?country=BD", desc: "All regional categories & topics" },
+    { path: "/api/trending?country=BD", desc: "Country trending queries & topics" },
+    { path: "/api/suggest?q=poster&country=BD&limit=8", desc: "Country-aware ranked suggestions" },
+    { path: "/api/geo", desc: "Detected country, language & regions" },
+    { path: "/api/feed?type=home&country=BD&limit=6", desc: "Unified A-to-Z feed router" },
     { path: "/api/board?url=nasa/humans-in-space&limit=6", desc: "Board feed by user/slug or URL" },
-    { path: "/api/health", desc: "Service health & cache count" },
-    { path: "/api", desc: "JSON endpoint manifest" },
+    { path: "/api/health", desc: "Service health, cache & tracked devices" },
+    { path: "/api", desc: "Full JSON endpoint manifest (v4)" },
   ];
 
   let apiModalOpen = false;
@@ -2214,6 +2804,7 @@
   }
 
   function boot() {
+    loadTaste();
     loadPersisted();
     buildChips();
     bindEvents();
@@ -2227,9 +2818,11 @@
     syncSearchInputFromState();
     syncChips();
     syncSavedUI();
+    syncTasteUI();
     renderViewedShelf();
     updateHead();
     startFeed();
+    refreshGeoCountry();
   }
 
   boot();
